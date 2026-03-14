@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>桜前線ヒストリー</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+            background: linear-gradient(135deg, #fff5f5 0%, #ffe4e9 50%, #ffd6e0 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* Header */
+        header {
+            background: linear-gradient(90deg, #ff9eb5 0%, #ffb7c5 50%, #ffc9d4 100%);
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(255, 150, 180, 0.3);
+            z-index: 1000;
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            color: #fff;
+            text-shadow: 1px 1px 2px rgba(200, 100, 120, 0.5);
+        }
+
+        /* Current date display */
+        #current-date {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 1px 1px 2px rgba(200, 100, 120, 0.5);
+            padding: 4px 12px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+        }
+
+        /* Map container */
+        #map-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Sakura petals canvas */
+        #petals-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 500;
+        }
+
+        /* Control panel */
+        #controls {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 240, 245, 0.95) 100%);
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 -2px 8px rgba(255, 150, 180, 0.2);
+            z-index: 1000;
+        }
+
+        /* Year selector */
+        .year-control {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .year-control label {
+            font-size: 0.9rem;
+            color: #c86b85;
+            font-weight: bold;
+            min-width: 60px;
+        }
+
+        #year-slider {
+            flex: 1;
+            height: 8px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(90deg, #ffd6e0 0%, #ff9eb5 100%);
+            border-radius: 4px;
+            outline: none;
+        }
+
+        #year-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ff6b8a;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(255, 107, 138, 0.4);
+        }
+
+        #year-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ff6b8a;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 4px rgba(255, 107, 138, 0.4);
+        }
+
+        #year-display {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #ff6b8a;
+            min-width: 50px;
+            text-align: center;
+        }
+
+        /* Playback controls */
+        .playback-controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+        }
+
+        .control-btn {
+            width: 44px;
+            height: 44px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff9eb5 0%, #ff6b8a 100%);
+            color: white;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 6px rgba(255, 107, 138, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .control-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 3px 8px rgba(255, 107, 138, 0.5);
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .control-btn.play-btn {
+            width: 56px;
+            height: 56px;
+            font-size: 1.5rem;
+        }
+
+        /* Speed control */
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .speed-control label {
+            font-size: 0.85rem;
+            color: #c86b85;
+        }
+
+        .speed-btn {
+            padding: 6px 12px;
+            border: 2px solid #ffb7c5;
+            border-radius: 16px;
+            background: white;
+            color: #ff6b8a;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .speed-btn.active {
+            background: #ff6b8a;
+            color: white;
+            border-color: #ff6b8a;
+        }
+
+        /* Legend */
+        .legend {
+            position: absolute;
+            bottom: 180px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px 14px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            font-size: 0.8rem;
+        }
+
+        .legend h4 {
+            margin-bottom: 8px;
+            color: #c86b85;
+            font-size: 0.85rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .legend-circle {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+        }
+
+        .legend-circle.waiting {
+            background: #aaaaaa;
+        }
+
+        .legend-circle.blooming {
+            background: #ffb7c5;
+        }
+
+        .legend-circle.full-bloom {
+            background: #ff69b4;
+        }
+
+        /* Custom marker styles */
+        .sakura-marker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sakura-circle {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #aaaaaa;
+            border: 2px solid white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .sakura-circle.blooming {
+            background: #ffb7c5;
+            transform: scale(1.1);
+        }
+
+        .sakura-circle.full-bloom {
+            background: #ff69b4;
+            transform: scale(1.2);
+            box-shadow: 0 0 8px rgba(255, 105, 180, 0.6);
+        }
+
+        /* Tooltip styles */
+        .station-tooltip {
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #c86b85;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 480px) {
+            header h1 {
+                font-size: 1rem;
+            }
+
+            #current-date {
+                font-size: 1.2rem;
+            }
+
+            .playback-controls {
+                gap: 12px;
+            }
+
+            .control-btn {
+                width: 40px;
+                height: 40px;
+            }
+
+            .control-btn.play-btn {
+                width: 50px;
+                height: 50px;
+            }
+        }
+
+        /* Loading overlay */
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 245, 247, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #ffd6e0;
+            border-top-color: #ff6b8a;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        #loading p {
+            margin-top: 16px;
+            color: #c86b85;
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="loading-spinner"></div>
+        <p>データを読み込んでいます...</p>
+    </div>
+
+    <div id="app">
+        <header>
+            <h1>桜前線ヒストリー</h1>
+            <div id="current-date">--月--日</div>
+        </header>
+
+        <div id="map-container">
+            <div id="map"></div>
+            <canvas id="petals-canvas"></canvas>
+            <div class="legend">
+                <h4>凡例</h4>
+                <div class="legend-item">
+                    <div class="legend-circle waiting"></div>
+                    <span>未開花</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle blooming"></div>
+                    <span>開花</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle full-bloom"></div>
+                    <span>満開</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <div class="year-control">
+                <label>年:</label>
+                <input type="range" id="year-slider" min="1953" max="2025" value="2025">
+                <span id="year-display">2025</span>
+            </div>
+
+            <div class="playback-controls">
+                <button class="control-btn" id="reset-btn" title="リセット">⏮</button>
+                <button class="control-btn play-btn" id="play-btn" title="再生/一時停止">▶</button>
+                <div class="speed-control">
+                    <label>速度:</label>
+                    <button class="speed-btn" data-speed="1">1日/秒</button>
+                    <button class="speed-btn active" data-speed="3">3日/秒</button>
+                    <button class="speed-btn" data-speed="7">7日/秒</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
